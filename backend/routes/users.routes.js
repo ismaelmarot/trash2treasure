@@ -49,92 +49,47 @@ router.get('/', async (req, res) => {
 
 // Registrar usuario
 router.post('/register', async (req, res) => {
-  const { name, email, password } = req.body;
-  if (!name || !email) return res.status(400).json({ error: 'Name and email are required' });
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const rawEmail = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+  const email = rawEmail.toLowerCase();
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Name, email and password are required' });
+  }
+  if (password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  }
 
   try {
-    const existingUser = await User.findOne({ email });
+    let existingUser = await User.findOne({ email });
+    if (!existingUser && rawEmail !== email) {
+      existingUser = await User.findOne({ email: rawEmail });
+    }
     if (existingUser) return res.status(400).json({ error: 'Email already registered' });
 
-    let hash = null;
-    if (password) {
-      hash = await bcrypt.hash(password, 10);
-    }
-
-    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const hash = await bcrypt.hash(password, 10);
 
     const newUser = new User({
       name,
       email,
       password_hash: hash,
-      verification_code: verificationCode,
       is_verified: true
     });
 
     await newUser.save();
-
-    // Crear registro de puntos para el nuevo usuario
     await new UserPoints({ user_id: newUser._id }).save();
 
-    // Enviar email con SendGrid
-    const msg = {
-      to: email,
-      from: {
-        email: 'trash2treasure.app@gmail.com',
-        name: 'Trash2Treasure'
-      },
-      subject: 'Código de verificación - Trash2Treasure',
-      text: `Hola ${name},\n\nTu código de verificación es: ${verificationCode}\n\nEste código expira en 10 minutos.\n\nSaludos,\nEquipo Trash2Treasure`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #1d1d1f;">¡Bienvenido a Trash2Treasure!</h2>
-          <p>Hola ${name},</p>
-          <p>Tu código de verificación es:</p>
-          <div style="background-color: #f5f5f7; padding: 20px; text-align: center; border-radius: 8px; margin: 20px 0;">
-            <h1 style="font-size: 32px; letter-spacing: 8px; color: #1d1d1f; margin: 0;">${verificationCode}</h1>
-          </div>
-          <p>Este código expira en 10 minutos.</p>
-          <p>Saludos,<br>Equipo Trash2Treasure</p>
-        </div>
-      `
-    };
-
-    let emailSent = false;
-    try {
-      await resend.emails.send({
-        from: 'Trash2Treasure <onboarding@resend.dev>',
-        to: email,
-        subject: 'Código de verificación - Trash2Treasure',
-        text: `Hola ${name},\n\nTu código de verificación es: ${verificationCode}\n\nEste código expira en 10 minutos.\n\nSaludos,\nEquipo Trash2Treasure`,
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h2 style="color: #1d1d1f;">¡Bienvenido a Trash2Treasure!</h2>
-            <p>Hola ${name},</p>
-            <p>Tu código de verificación es:</p>
-            <div style="background-color: #f5f5f7; padding: 20px; text-align: center; border-radius: 8px; margin: 20px 0;">
-              <h1 style="font-size: 32px; letter-spacing: 8px; color: #1d1d1f; margin: 0;">${verificationCode}</h1>
-            </div>
-            <p>Este código expira en 10 minutos.</p>
-            <p>Saludos,<br>Equipo Trash2Treasure</p>
-          </div>
-        `,
-      });
-      emailSent = true;
-      console.log(`✅ Email de verificación enviado a ${email}`);
-    } catch (emailError) {
-      console.error('Error enviando email:', emailError);
-    }
-    
-    res.json({ 
-      id: newUser._id, 
-      name: newUser.name, 
-      email: newUser.email, 
-      message: emailSent 
-        ? 'Usuario registrado. Por favor verifica tu email.' 
-        : 'Usuario registrado, pero no se pudo enviar el email de verificación. Por contacto soporte.',
-      emailSent
+    const token = jwt.sign({ id: newUser._id }, SECRET_KEY, { expiresIn: '7d' });
+    res.json({
+      token,
+      user: {
+        id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        must_change_password: false
+      }
     });
-
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -142,11 +97,16 @@ router.post('/register', async (req, res) => {
 
 // Login
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const rawEmail = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+  const email = rawEmail.toLowerCase();
+  const { password } = req.body;
   if (!email || !password) return res.status(400).json({ error: 'Missing fields' });
 
   try {
-    const user = await User.findOne({ email });
+    let user = await User.findOne({ email });
+    if (!user && rawEmail !== email) {
+      user = await User.findOne({ email: rawEmail });
+    }
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     // Verificación de email deshabilitada temporalmente (pendiente de SendGrid)
@@ -193,33 +153,9 @@ router.post('/forgot-password', async (req, res) => {
     user.must_change_password = true;
     await user.save();
 
-    // Enviar email con credenciales
-    const msg = {
-      to: user.email,
-      from: {
-        email: 'trash2treasure.app@gmail.com',
-        name: 'Trash2Treasure'
-      },
-      subject: 'Recuperación de cuenta - Trash2Treasure',
-      text: `Hola ${user.name},\n\nAquí están tus datos de acceso:\n\nUsuario: ${user.email}\nContraseña temporal: ${newPassword}\n\nTe recomendamos cambiar tu contraseña una vez que ingreses.\n\nSaludos,\nEquipo Trash2Treasure`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #1d1d1f;">Recuperación de cuenta</h2>
-          <p>Hola ${user.name},</p>
-          <p>Tus datos de acceso son:</p>
-          <div style="background-color: #f5f5f7; padding: 20px; border-radius: 8px; margin: 20px 0;">
-            <p style="margin: 0 0 10px 0;"><strong>Usuario:</strong> ${user.email}</p>
-            <p style="margin: 0;"><strong>Contraseña temporal:</strong> <span style="font-family: monospace; font-size: 18px; letter-spacing: 2px; color: #1d1d1f;">${newPassword}</span></p>
-          </div>
-          <p style="color: #666; font-size: 13px;">Te recomendamos cambiar tu contraseña una vez que ingreses.</p>
-          <p>Saludos,<br>Equipo Trash2Treasure</p>
-        </div>
-      `
-    };
-
     try {
       await resend.emails.send({
-        from: 'Trash2Treasure <onboarding@resend.dev>',
+        from: process.env.APP_EMAIL ? `Trash2Treasure <${process.env.APP_EMAIL}>` : 'Trash2Treasure <onboarding@resend.dev>',
         to: user.email,
         subject: 'Recuperación de cuenta - Trash2Treasure',
         text: `Hola ${user.name},\n\nAquí están tus datos de acceso:\n\nUsuario: ${user.email}\nContraseña temporal: ${newPassword}\n\nTe recomendamos cambiar tu contraseña una vez que ingreses.\n\nSaludos,\nEquipo Trash2Treasure`,

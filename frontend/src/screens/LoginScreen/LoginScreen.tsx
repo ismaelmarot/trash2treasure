@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Form } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { API_BASE_URL, ICONS } from '@/constants'
 import { useAuth } from '@/hooks/useAuth'
@@ -31,19 +31,22 @@ export function LoginScreen() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
   const { login } = useAuth()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
     setError('')
+    setLoading(true)
 
     try {
       const response = await fetch(`${API_BASE_URL}/users/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
 
       const data = await response.json()
@@ -60,6 +63,8 @@ export function LoginScreen() {
       }
     } catch (err) {
       setError(t('auth.connectionError'));
+    } finally {
+      setLoading(false)
     }
   };
 
@@ -75,7 +80,7 @@ export function LoginScreen() {
         <Subtitle>{t('auth.loginSubtitle')}</Subtitle>
 
         
-        <Form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit}>
           <InputGroup>
             <Label>{t('auth.email')}</Label>
             <Input 
@@ -117,8 +122,8 @@ export function LoginScreen() {
 
           {error && <ErrorMessage>{error}</ErrorMessage>}
 
-          <SubmitButton type="submit">{t('auth.login')}</SubmitButton>
-        </Form>
+          <SubmitButton type="submit" disabled={loading}>{loading ? t('common.loading') : t('auth.login')}</SubmitButton>
+        </form>
 
         <Divider><span>{t('auth.continueWith')}</span></Divider>
 

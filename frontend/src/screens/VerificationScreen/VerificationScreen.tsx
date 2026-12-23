@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useLocation, Form } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { API_BASE_URL } from '@/constants'
 import { useAuth } from '@/hooks'
@@ -88,7 +88,7 @@ export function VerificationScreen() {
           <strong>{email}</strong>
         </Subtitle>
 
-        <Form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit}>
           <InputGroup>
             <Label>{t('verification.codeLabel')}</Label>
             <CodeInput 
@@ -106,7 +106,7 @@ export function VerificationScreen() {
           <SubmitButton type='submit' disabled={loading}>
             {loading ? t('verification.verifying') : t('verification.verifyButton')}
           </SubmitButton>
-        </Form>
+        </form>
         
         <ResendLinkText>
           {t('verification.notReceived')} <button type='button'>{t('verification.resendCode')}</button>

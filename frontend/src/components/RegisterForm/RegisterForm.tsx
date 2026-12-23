@@ -29,6 +29,7 @@ export function RegisterForm() {
         showConfirmPassword,
         setShowConfirmPassword,
         error,
+        loading,
         handleSubmit,
         validations
     } = useRegister()
@@ -104,7 +105,7 @@ export function RegisterForm() {
         </InputGroup>
 
         {error && <ErrorMessage>{error}</ErrorMessage>}
-        <SubmitButton type='submit'>{t('auth.register')}</SubmitButton>
+        <SubmitButton type='submit' disabled={loading}>{loading ? t('common.loading') : t('auth.register')}</SubmitButton>
         </form>
     )
 }
