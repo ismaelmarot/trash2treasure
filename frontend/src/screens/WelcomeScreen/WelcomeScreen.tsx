@@ -43,7 +43,7 @@ export function WelcomeScreen() {
         </ButtonGroup>
 
         <Footer>
-          {t('welcome.termsAgree')}
+          {t('welcome.developedBy')}
         </Footer>
       </Content>
       <PWAInstallPrompt />
